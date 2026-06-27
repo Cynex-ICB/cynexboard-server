@@ -1,0 +1,191 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  teacher
+  student
+  admin
+}
+
+enum BoardVisibility {
+  private
+  invite_only
+  public
+}
+
+enum BoardMemberRole {
+  owner
+  editor
+  viewer
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String?
+  name          String
+  avatarUrl     String?
+  googleId      String?  @unique
+  role          UserRole @default(teacher)
+  refreshToken  String?
+  resetToken    String?
+  resetTokenExp DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  ownedBoards    Board[]
+  boardMemberships BoardMember[]
+  sessions       Session[]
+  presence       Presence[]
+}
+
+model Board {
+  id          String           @id @default(cuid())
+  title       String
+  subject     String?
+  description String?
+  visibility  BoardVisibility  @default(invite_only)
+  inviteCode  String           @unique @default("")
+  ownerId     String
+  owner       User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  isActive    Boolean          @default(false)
+  isLocked    Boolean          @default(false)
+  isArchived  Boolean          @default(false)
+  archivedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  pages             BoardPage[]
+  invites           InviteCode[]
+  versions          BoardVersion[]
+  sessions          Session[]
+  presence          Presence[]
+  memberships       BoardMember[]
+
+  @@index([ownerId])
+  @@index([inviteCode])
+  @@index([visibility])
+}
+
+model BoardMember {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  boardId   String
+  board     Board            @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  role      BoardMemberRole  @default(viewer)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([userId, boardId])
+  @@index([boardId])
+  @@index([userId])
+}
+
+model BoardPage {
+  id         String   @id @default(cuid())
+  boardId    String
+  board      Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  pageNumber Int
+  name       String?
+  elements   Json     @default("[]")
+  appState   Json     @default("{}")
+  files      Json     @default("{}")
+  isHidden   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  versions BoardVersion[]
+
+  @@unique([boardId, pageNumber])
+  @@index([boardId])
+}
+
+model BoardVersion {
+  id        String   @id @default(cuid())
+  boardId   String
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  pageId    String
+  page      BoardPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  version   BigInt
+  elements  Json
+  appState  Json
+  files     Json     @default("{}")
+  snapshot  String?
+  createdAt DateTime @default(now())
+
+  @@index([boardId, version])
+  @@index([pageId, version])
+}
+
+model InviteCode {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  boardId    String
+  board      Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  maxUses    Int?
+  currentUses Int     @default(0)
+  expiresAt  DateTime?
+  isActive   Boolean  @default(true)
+  createdBy  String?
+  createdAt  DateTime @default(now())
+
+  @@index([code])
+  @@index([boardId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  boardId   String
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  teacherId String
+  teacher   User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  isActive  Boolean  @default(true)
+  startedAt DateTime @default(now())
+  endedAt   DateTime?
+
+  @@index([boardId])
+  @@index([teacherId])
+}
+
+model Presence {
+  id        String   @id @default(cuid())
+  name      String?
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  boardId   String
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  socketId  String?
+  cursorX   Float?
+  cursorY   Float?
+  pointerX  Float?
+  pointerY  Float?
+  pageNumber Int     @default(1)
+  isOnline  Boolean  @default(false)
+  lastActiveAt DateTime @default(now())
+
+  @@unique([userId, boardId])
+  @@index([boardId])
+  @@index([userId])
+}
+
+model FileUpload {
+  id          String   @id @default(cuid())
+  boardId     String
+  userId      String
+  fileName    String
+  fileType    String
+  fileSize    Int
+  storageUrl  String
+  storageKey  String
+  createdAt   DateTime @default(now())
+
+  @@index([boardId])
+  @@index([userId])
+}
