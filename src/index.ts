@@ -15,6 +15,7 @@ import { initializeSocket } from './websocket/socket.handler';
 const app = express();
 const httpServer = createServer(app);
 
+app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({
   origin: (origin, callback) => {
